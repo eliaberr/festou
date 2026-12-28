@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: totem-festou-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: festou
+      POSTGRES_PASSWORD: festou123
+      POSTGRES_DB: totem_festou
+    ports:
+      - "5433:5432"
+    volumes:
+      - totem_festou_pgdata:/var/lib/postgresql/data
+      - ./database/schema_and_seed.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U festou -d totem_festou"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  totem_festou_pgdata:
