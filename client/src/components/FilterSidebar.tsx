@@ -1,6 +1,5 @@
 import {
   CalendarDays,
-  Lock,
   RotateCcw,
   Search,
   Sparkles,
@@ -24,7 +23,6 @@ interface FilterSidebarProps {
   categoriesLoading: boolean;
   onClearFilters: () => void;
   activeFilterCount: number;
-  onOpenAdmin: () => void;
 }
 
 export function FilterSidebar({
@@ -40,7 +38,6 @@ export function FilterSidebar({
   categoriesLoading,
   onClearFilters,
   activeFilterCount,
-  onOpenAdmin,
 }: FilterSidebarProps) {
   const todayStr = getLocalDateString(0);
   const tomorrowStr = getLocalDateString(1);
@@ -73,6 +70,7 @@ export function FilterSidebar({
           <input
             id="event-date-input"
             type="date"
+            min={todayStr}
             value={eventDate}
             onChange={(e) => {
               if (e.target.value) onDateChange(e.target.value);
@@ -118,16 +116,16 @@ export function FilterSidebar({
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder='Ex: "hom", "ara", "princesas"...'
+              placeholder='Ex: "hom", "01", "princesas"...'
               autoComplete="off"
-              className="min-h-[52px] w-full rounded-xl border-2 border-border-soft bg-canvas pr-12 pl-11 text-base font-semibold text-ink placeholder:font-normal placeholder:text-ink-muted/75 focus:border-brand focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand/15"
+              className="min-h-[52px] w-full rounded-xl border-2 border-border-soft bg-canvas pr-14 pl-11 text-base font-semibold text-ink placeholder:font-normal placeholder:text-ink-muted/75 focus:border-brand focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand/15"
             />
             {searchQuery.length > 0 && (
               <button
                 type="button"
                 aria-label="Limpar busca"
                 onClick={() => onSearchChange('')}
-                className="absolute top-1/2 right-1 flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted hover:bg-stone-200 hover:text-ink"
+                className="absolute top-1/2 right-1 flex min-h-[48px] min-w-[48px] -translate-y-1/2 items-center justify-center rounded-lg text-ink-muted hover:bg-stone-200 hover:text-ink"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -208,12 +206,12 @@ export function FilterSidebar({
         </section>
       </div>
 
-      {/* Footer fixo: Limpar filtros + Acesso Admin discreto */}
-      <div className="flex items-center gap-2 border-t border-border-soft bg-canvas/80 p-4">
+      {/* Footer fixo: Limpar filtros */}
+      <div className="border-t border-border-soft bg-canvas/80 p-4">
         <button
           type="button"
           onClick={onClearFilters}
-          className={`flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold transition-all ${
+          className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold transition-all ${
             activeFilterCount > 0
               ? 'bg-ink text-white shadow-sm hover:bg-ink/90'
               : 'border-2 border-border-soft bg-white text-ink-muted hover:border-border-strong hover:text-ink'
@@ -226,16 +224,6 @@ export function FilterSidebar({
               {activeFilterCount}
             </span>
           )}
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenAdmin}
-          aria-label="Acesso Administrativo"
-          title="Painel Administrativo"
-          className="flex min-h-[52px] min-w-[52px] items-center justify-center rounded-xl border-2 border-border-soft bg-white text-ink-muted transition-colors hover:border-ink/40 hover:text-ink"
-        >
-          <Lock className="h-5 w-5" aria-hidden="true" />
         </button>
       </div>
     </aside>

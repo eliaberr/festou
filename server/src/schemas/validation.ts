@@ -26,17 +26,19 @@ export const positiveIntSchema = z.coerce
 export const safeImageUrlSchema = z
   .string()
   .trim()
-  .min(1, 'A URL da imagem é obrigatória.')
-  .max(1000, 'URL da imagem muito longa.')
+  .min(1, 'A imagem da decoração é obrigatória.')
+  .max(1000, 'Caminho da imagem muito longo.')
   .refine((val) => {
-    if (val.startsWith('/images/')) return !val.includes('..');
+    if (val.startsWith('/images/') || val.startsWith('/api/uploads/')) {
+      return !val.includes('..');
+    }
     try {
       const parsed = new URL(val);
       return parsed.protocol === 'https:' || parsed.protocol === 'http:';
     } catch {
       return false;
     }
-  }, 'Informe uma URL válida (http://, https:// ou /images/...).');
+  }, 'Envie uma imagem válida ou informe um caminho válido.');
 
 export const decorationsQuerySchema = z.object({
   date: dateStringSchema.optional(),
@@ -75,9 +77,10 @@ export const createCategorySchema = z.object({
 
 export const updateCategorySchema = createCategorySchema;
 
-const optionalRankSchema = z.preprocess(
+const nullableRankSchema = z.preprocess(
   (val) => {
-    if (val === '' || val === null || val === undefined) return null;
+    if (val === undefined) return undefined;
+    if (val === '' || val === null) return null;
     const parsed = Number(val);
     return Number.isNaN(parsed) ? val : parsed;
   },
@@ -89,35 +92,72 @@ const optionalRankSchema = z.preprocess(
     .optional()
 );
 
-const optionalCategoryIdSchema = z.preprocess(
+const nullableCategoryIdSchema = z.preprocess(
   (val) => {
-    if (val === '' || val === null || val === undefined) return null;
+    if (val === undefined) return undefined;
+    if (val === '' || val === null) return null;
     const parsed = Number(val);
     return Number.isNaN(parsed) ? val : parsed;
   },
   z.number().int().positive('Categoria inválida.').nullable().optional()
 );
 
-export const createDecorationSchema = z.object({
-  name: z
+const decorationNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'O nome do tema deve ter pelo menos 2 caracteres.')
+  .max(150, 'O nome do tema deve ter no máximo 150 caracteres.');
+
+const decorationPriceSchema = z.coerce
+  .number()
+  .finite('Valor inválido.')
+  .min(0, 'O valor não pode ser negativo.')
+  .max(999999.99, 'Valor acima do limite permitido.');
+
+const nullableCodeSchema = z.preprocess(
+  (val) => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      return trimmed === '' ? null : trimmed;
+    }
+    return val;
+  },
+  z
     .string()
-    .trim()
-    .min(2, 'O nome do tema deve ter pelo menos 2 caracteres.')
-    .max(150, 'O nome do tema deve ter no máximo 150 caracteres.'),
+    .max(40, 'O código deve ter no máximo 40 caracteres.')
+    .regex(
+      /^[A-Za-z0-9_-]+$/,
+      'O código deve conter apenas letras, números, hífen ou underline.'
+    )
+    .nullable()
+    .optional()
+);
+
+export const createDecorationSchema = z.object({
+  code: nullableCodeSchema,
+  name: decorationNameSchema,
   description: z.string().trim().max(2000).default(''),
-  price: z.coerce
-    .number()
-    .finite('Valor inválido.')
-    .min(0, 'O valor não pode ser negativo.')
-    .max(999999.99, 'Valor acima do limite permitido.'),
+  price: decorationPriceSchema,
   image_url: safeImageUrlSchema,
-  category_id: optionalCategoryIdSchema,
-  rent_rank: optionalRankSchema,
-  trend_rank: optionalRankSchema,
+  category_id: nullableCategoryIdSchema,
+  rent_rank: nullableRankSchema,
+  trend_rank: nullableRankSchema,
   is_active: z.boolean().default(true),
 });
 
-export const updateDecorationSchema = createDecorationSchema.partial();
+export const updateDecorationSchema = z.object({
+  code: nullableCodeSchema,
+  name: decorationNameSchema.optional(),
+  description: z.string().trim().max(2000).optional(),
+  price: decorationPriceSchema.optional(),
+  image_url: safeImageUrlSchema.optional(),
+  category_id: nullableCategoryIdSchema,
+  rent_rank: nullableRankSchema,
+  trend_rank: nullableRankSchema,
+  is_active: z.boolean().optional(),
+});
 
 export const adminReservationsQuerySchema = z.object({
   date: dateStringSchema.optional(),

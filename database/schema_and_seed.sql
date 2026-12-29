@@ -32,10 +32,12 @@ CREATE TABLE IF NOT EXISTS categories (
 -- 3. Tabela de decorações/temas
 CREATE TABLE IF NOT EXISTS decorations (
   id SERIAL PRIMARY KEY,
+  code VARCHAR(40),
   name VARCHAR(150) NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   price NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
   image_url TEXT NOT NULL,
+  original_image_url TEXT,
   category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   rent_rank INTEGER CHECK (rent_rank IS NULL OR rent_rank > 0),
   trend_rank INTEGER CHECK (trend_rank IS NULL OR trend_rank > 0),
@@ -43,20 +45,66 @@ CREATE TABLE IF NOT EXISTS decorations (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Migração idempotente caso a tabela decorations já exista sem code ou original_image_url
+ALTER TABLE decorations ADD COLUMN IF NOT EXISTS code VARCHAR(40);
+ALTER TABLE decorations ADD COLUMN IF NOT EXISTS original_image_url TEXT;
+
 -- 4. Tabela de reservas (impede duplicidade de reserva na mesma data)
 CREATE TABLE IF NOT EXISTS reservations (
   id SERIAL PRIMARY KEY,
   decoration_id INTEGER NOT NULL REFERENCES decorations(id) ON DELETE CASCADE,
   event_date DATE NOT NULL,
   customer_name VARCHAR(150) NOT NULL,
+  source VARCHAR(20) NOT NULL DEFAULT 'totem' CHECK (source IN ('totem', 'whatsapp', 'admin')),
+  customer_phone VARCHAR(30),
+  status VARCHAR(20) NOT NULL DEFAULT 'confirmed' CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+  payment_status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'partial', 'paid', 'refunded')),
+  payment_method VARCHAR(30),
+  payment_amount NUMERIC(10, 2) CHECK (payment_amount IS NULL OR payment_amount >= 0),
+  notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT uq_reservations_decoration_date UNIQUE (decoration_id, event_date)
 );
 
+-- Migração idempotente caso a tabela reservations já exista sem colunas de WhatsApp/pagamento/status
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS source VARCHAR(20) NOT NULL DEFAULT 'totem'
+    CHECK (source IN ('totem', 'whatsapp', 'admin')),
+  ADD COLUMN IF NOT EXISTS customer_phone VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'confirmed'
+    CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+  ADD COLUMN IF NOT EXISTS payment_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+    CHECK (payment_status IN ('pending', 'partial', 'paid', 'refunded')),
+  ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30),
+  ADD COLUMN IF NOT EXISTS payment_amount NUMERIC(10, 2)
+    CHECK (payment_amount IS NULL OR payment_amount >= 0),
+  ADD COLUMN IF NOT EXISTS notes TEXT;
+
+-- 5. Tabela de controle de sessão do atendimento WhatsApp (n8n + Evolution API)
+CREATE TABLE IF NOT EXISTS whatsapp_sessions (
+  phone VARCHAR(30) PRIMARY KEY,
+  instance_name VARCHAR(100),
+  current_step VARCHAR(40) NOT NULL DEFAULT 'MENU_INICIAL',
+  event_date DATE,
+  selected_codes TEXT[],
+  customer_name VARCHAR(150),
+  payment_method VARCHAR(30),
+  last_interaction_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  status VARCHAR(30) NOT NULL DEFAULT 'ATIVO'
+    CHECK (status IN ('ATIVO', 'HUMANO', 'AGUARDANDO_INATIVIDADE', 'ENCERRADO')),
+  closed_at TIMESTAMPTZ
+);
+
 -- Índices para desempenho das consultas em tempo real
 CREATE INDEX IF NOT EXISTS idx_decorations_name_lower ON decorations (LOWER(name));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_decorations_code_unique ON decorations (LOWER(code)) WHERE code IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_decorations_category_id ON decorations (category_id);
 CREATE INDEX IF NOT EXISTS idx_reservations_event_date ON reservations (event_date);
+CREATE INDEX IF NOT EXISTS idx_reservations_source ON reservations (source);
+CREATE INDEX IF NOT EXISTS idx_reservations_status ON reservations (status);
+CREATE INDEX IF NOT EXISTS idx_whatsapp_sessions_inactivity
+  ON whatsapp_sessions (status, last_interaction_at)
+  WHERE status IN ('ATIVO', 'AGUARDANDO_INATIVIDADE');
 
 -- =============================================================================
 -- SEED INICIAL
@@ -183,6 +231,31 @@ JOIN categories c ON c.name = v.category_name
 WHERE NOT EXISTS (
   SELECT 1 FROM decorations d WHERE LOWER(d.name) = LOWER(v.name)
 );
+
+-- Atribui códigos sequenciais (01, 02, ...) para decorações existentes sem código
+WITH numbered AS (
+  SELECT
+    id,
+    LPAD(
+      (ROW_NUMBER() OVER (ORDER BY COALESCE(rent_rank, 999999) ASC, id ASC))::text,
+      2,
+      '0'
+    ) AS next_code
+  FROM decorations
+  WHERE code IS NULL
+)
+UPDATE decorations d
+SET code = n.next_code
+FROM numbered n
+WHERE d.id = n.id
+  AND NOT EXISTS (
+    SELECT 1 FROM decorations existing WHERE LOWER(existing.code) = LOWER(n.next_code)
+  );
+
+-- Preserva a URL da imagem original limpa antes de carimbar o código nos pixels
+UPDATE decorations
+SET original_image_url = image_url
+WHERE original_image_url IS NULL;
 
 -- Reservas de teste relativas à data atual (CURRENT_DATE)
 -- Assim, ao abrir o totem hoje já existem itens bloqueados e datas diferentes

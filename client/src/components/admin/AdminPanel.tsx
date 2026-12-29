@@ -3,11 +3,13 @@ import {
   AlertCircle,
   ArrowLeft,
   CalendarDays,
+  CheckCircle2,
   Clock,
   Layers,
   Loader2,
   LogOut,
   Palette,
+  X,
 } from 'lucide-react';
 import type {
   AdminSessionInfo,
@@ -61,12 +63,23 @@ export function AdminPanel({
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
   // Atualiza rótulo visual de tempo restante a cada 30 segundos
   useEffect(() => {
     const id = window.setInterval(() => setTick((t) => t + 1), 30_000);
     return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  const handleNotify = useCallback((message: string) => {
+    setToastMessage(message);
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -142,7 +155,7 @@ export function AdminPanel({
         <div className="flex flex-wrap items-center gap-2.5">
           <div
             title="Tempo restante antes da expiração automática"
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-gold-accent/40 bg-gold-bg px-3.5 text-xs font-bold text-gold-ink"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-gold-accent/40 bg-gold-bg px-3.5 text-xs font-bold text-gold-ink tabular-nums"
           >
             <Clock className="h-4 w-4 text-gold-accent" aria-hidden="true" />
             <span>
@@ -183,7 +196,7 @@ export function AdminPanel({
               <Icon className="h-4 w-4" aria-hidden="true" />
               <span>{item.label}</span>
               <span
-                className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold ${
+                className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums ${
                   isActive ? 'bg-brand text-white' : 'bg-white text-ink'
                 }`}
               >
@@ -226,22 +239,49 @@ export function AdminPanel({
                   decorations={decorations}
                   categories={categories}
                   onRefresh={handleRefresh}
+                  onAuthExpired={onAuthExpired}
+                  onNotify={handleNotify}
                 />
               )}
               {tab === 'categories' && (
-                <CategoriesManager categories={categories} onRefresh={handleRefresh} />
+                <CategoriesManager
+                  categories={categories}
+                  onRefresh={handleRefresh}
+                  onAuthExpired={onAuthExpired}
+                  onNotify={handleNotify}
+                />
               )}
               {tab === 'reservations' && (
                 <ReservationsManager
                   reservations={reservations}
                   decorations={decorations}
                   onRefresh={handleRefresh}
+                  onAuthExpired={onAuthExpired}
+                  onNotify={handleNotify}
                 />
               )}
             </>
           )}
         </div>
       </main>
+
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 flex max-w-md items-center gap-3 rounded-xl bg-ink py-2 pr-2 pl-4 text-sm font-bold text-white shadow-xl"
+        >
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-400" aria-hidden="true" />
+          <span className="py-1">{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            aria-label="Fechar aviso"
+            className="ml-auto flex min-h-[48px] min-w-[48px] items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

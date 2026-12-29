@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarX2, CheckCircle2, Flame, ImageOff, Trophy } from 'lucide-react';
 import type { Decoration } from '../types';
 import { formatCurrencyBRL } from '../lib/format';
@@ -11,6 +11,10 @@ interface DecorationCardProps {
 export function DecorationCard({ decoration, onSelect }: DecorationCardProps) {
   const [imageError, setImageError] = useState(false);
   const isReserved = Boolean(decoration.is_reserved);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [decoration.image_url]);
 
   return (
     <button
@@ -74,6 +78,19 @@ export function DecorationCard({ decoration, onSelect }: DecorationCardProps) {
           )}
         </div>
 
+        {/* Bottom-left code badge (fallback apenas se a imagem ainda não estiver carimbada nos pixels) */}
+        {decoration.code && !decoration.image_url.startsWith('/api/uploads/stamped/') && (
+          <div
+            className={`pointer-events-none absolute bottom-3 left-3 ${
+              isReserved ? 'grayscale opacity-60' : ''
+            }`}
+          >
+            <span className="inline-flex items-center rounded-lg bg-ink/85 px-2.5 py-1 text-xs font-extrabold tracking-wide text-white shadow-sm backdrop-blur-sm tabular-nums">
+              COD {decoration.code}
+            </span>
+          </div>
+        )}
+
         {/* High-contrast unavailable ribbon */}
         {isReserved && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ink/40">
@@ -105,7 +122,7 @@ export function DecorationCard({ decoration, onSelect }: DecorationCardProps) {
             <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
               Kit completo
             </span>
-            <span className="text-xl font-extrabold text-ink">
+            <span className="text-xl font-extrabold text-ink tabular-nums">
               {formatCurrencyBRL(decoration.price)}
             </span>
           </div>

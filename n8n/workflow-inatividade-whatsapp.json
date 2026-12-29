@@ -1,0 +1,230 @@
+{
+  "name": "Totem Festou — Inatividade WhatsApp (10 + 5 min)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "wf-idle-001",
+      "name": "Schedule: A Cada 1 Minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-idle-url",
+              "name": "evolutionBaseUrl",
+              "value": "http://localhost:8080",
+              "type": "string"
+            },
+            {
+              "id": "cfg-idle-key",
+              "name": "evolutionApikey",
+              "value": "COLOQUE_SUA_APIKEY_AQUI",
+              "type": "string"
+            },
+            {
+              "id": "cfg-idle-inst",
+              "name": "defaultInstanceName",
+              "value": "COLOQUE_NOME_DA_INSTANCIA_AQUI",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf-idle-002",
+      "name": "Configuracoes",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE whatsapp_sessions\nSET status = 'AGUARDANDO_INATIVIDADE'\nWHERE status = 'ATIVO'\n  AND last_interaction_at <= NOW() - INTERVAL '10 minutes'\nRETURNING\n  phone,\n  COALESCE(NULLIF(instance_name, ''), $1) AS instance_name;",
+        "options": {
+          "queryReplacement": "={{ [ $json.defaultInstanceName ] }}"
+        }
+      },
+      "id": "wf-idle-003",
+      "name": "PG: Aviso 10 Minutos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        220
+      ],
+      "alwaysOutputData": false,
+      "credentials": {
+        "postgres": {
+          "id": "totem-festou-postgres",
+          "name": "Totem Festou Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuracoes').first().json.evolutionBaseUrl.replace(/\\/$/, '') }}/message/sendText/{{ $json.instance_name }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Configuracoes').first().json.evolutionApikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\n  number: $json.phone,\n  text: 'Você ainda está por aí? 😊 Se não responder em 5 minutos, vamos encerrar este atendimento.'\n}) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "wf-idle-004",
+      "name": "HTTP: Enviar Aviso 10 min",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE whatsapp_sessions\nSET\n  status = 'ENCERRADO',\n  current_step = 'ENCERRADO',\n  closed_at = NOW()\nWHERE status = 'AGUARDANDO_INATIVIDADE'\n  AND last_interaction_at <= NOW() - INTERVAL '15 minutes'\nRETURNING\n  phone,\n  COALESCE(NULLIF(instance_name, ''), $1) AS instance_name;",
+        "options": {
+          "queryReplacement": "={{ [ $json.defaultInstanceName ] }}"
+        }
+      },
+      "id": "wf-idle-005",
+      "name": "PG: Encerrar 15 Minutos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        460
+      ],
+      "alwaysOutputData": false,
+      "credentials": {
+        "postgres": {
+          "id": "totem-festou-postgres",
+          "name": "Totem Festou Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuracoes').first().json.evolutionBaseUrl.replace(/\\/$/, '') }}/message/sendText/{{ $json.instance_name }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Configuracoes').first().json.evolutionApikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\n  number: $json.phone,\n  text: 'Encerramos este atendimento por falta de retorno. Quando quiser retomar sua cotação, é só nos chamar novamente! 🎉'\n}) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "wf-idle-006",
+      "name": "HTTP: Enviar Encerramento 15 min",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule: A Cada 1 Minuto": {
+      "main": [
+        [
+          {
+            "node": "Configuracoes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuracoes": {
+      "main": [
+        [
+          {
+            "node": "PG: Aviso 10 Minutos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "PG: Encerrar 15 Minutos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG: Aviso 10 Minutos": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Enviar Aviso 10 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PG: Encerrar 15 Minutos": {
+      "main": [
+        [
+          {
+            "node": "HTTP: Enviar Encerramento 15 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "tags": [
+    {
+      "name": "totem-festou"
+    },
+    {
+      "name": "whatsapp"
+    }
+  ]
+}

@@ -112,6 +112,41 @@ export async function logoutAdmin(): Promise<void> {
 
 // ==================== ADMIN CRUD ====================
 
+export async function fetchNextDecorationCode(): Promise<string> {
+  const res = await requestJson<{ code: string }>('/api/admin/decorations/next-code');
+  return res.code;
+}
+
+export async function uploadAdminDecorationImage(file: File): Promise<string> {
+  const response = await fetch('/api/admin/uploads/image', {
+    method: 'POST',
+    headers: {
+      'Content-Type': file.type,
+    },
+    body: file,
+    credentials: 'include',
+  });
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const errBody = payload as { error?: { code?: string; message?: string } } | null;
+    throw new ApiError(
+      response.status,
+      errBody?.error?.code ?? 'UPLOAD_ERROR',
+      errBody?.error?.message ?? `Erro ao enviar imagem (${response.status}).`
+    );
+  }
+
+  const data = payload as { data: { image_url: string } };
+  return data.data.image_url;
+}
+
 export async function fetchAdminDecorations(): Promise<Decoration[]> {
   const res = await requestJson<{ data: Decoration[] }>('/api/admin/decorations');
   return res.data;

@@ -15,19 +15,28 @@ import {
   deleteAdminCategory,
   updateAdminCategory,
 } from '../../lib/api';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface CategoriesManagerProps {
   categories: Category[];
   onRefresh: () => Promise<void>;
+  onAuthExpired: (code?: string) => void;
+  onNotify: (message: string) => void;
 }
 
-export function CategoriesManager({ categories, onRefresh }: CategoriesManagerProps) {
+export function CategoriesManager({
+  categories,
+  onRefresh,
+  onAuthExpired,
+  onNotify,
+}: CategoriesManagerProps) {
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState('');
   const [savingId, setSavingId] = useState<number | null>(null);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
@@ -43,8 +52,13 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
     try {
       await createAdminCategory(trimmed);
       setNewName('');
+      onNotify(`Categoria "${trimmed}" criada com sucesso.`);
       await onRefresh();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onAuthExpired(err.code);
+        return;
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao criar categoria.');
     } finally {
       setCreating(false);
@@ -63,29 +77,38 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
     try {
       await updateAdminCategory(id, trimmed);
       setEditingId(null);
+      onNotify(`Categoria atualizada para "${trimmed}".`);
       await onRefresh();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onAuthExpired(err.code);
+        return;
+      }
       setError(err instanceof ApiError ? err.message : 'Erro ao atualizar categoria.');
     } finally {
       setSavingId(null);
     }
   }
 
-  async function handleDelete(category: Category) {
-    const confirmed = window.confirm(
-      `Deseja excluir a categoria "${category.name}"? As decorações vinculadas ficarão sem categoria.`
-    );
-    if (!confirmed) return;
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
 
-    setDeletingId(category.id);
+    setDeleting(true);
     setError(null);
     try {
-      await deleteAdminCategory(category.id);
+      await deleteAdminCategory(deleteTarget.id);
+      onNotify(`Categoria "${deleteTarget.name}" excluída.`);
+      setDeleteTarget(null);
       await onRefresh();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onAuthExpired(err.code);
+        return;
+      }
+      setDeleteTarget(null);
       setError(err instanceof ApiError ? err.message : 'Erro ao excluir categoria.');
     } finally {
-      setDeletingId(null);
+      setDeleting(false);
     }
   }
 
@@ -117,6 +140,7 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           placeholder="Nova categoria (ex: Casamento, Anos 80, Fazendinha)"
+          aria-label="Nome da nova categoria"
           className="min-h-[48px] flex-1 rounded-xl border-2 border-border-soft bg-canvas px-4 text-sm font-semibold text-ink focus:border-brand focus:bg-white focus:outline-none"
         />
         <button
@@ -153,6 +177,15 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
                         type="text"
                         value={editingName}
                         onChange={(e) => setEditingName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (savingId !== cat.id) handleSaveEdit(cat.id);
+                          } else if (e.key === 'Escape') {
+                            setEditingId(null);
+                          }
+                        }}
+                        aria-label={`Novo nome para ${cat.name}`}
                         autoFocus
                         className="min-h-[48px] flex-1 rounded-xl border-2 border-brand bg-white px-3 text-sm font-bold text-ink focus:outline-none"
                       />
@@ -168,7 +201,7 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="flex min-h-[48px] items-center justify-center rounded-xl border border-border-soft bg-canvas px-3 text-ink-muted hover:text-ink"
+                        className="flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-border-soft bg-canvas px-3 text-ink-muted hover:text-ink"
                         aria-label="Cancelar edição"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
@@ -178,7 +211,7 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
                     <>
                       <div>
                         <span className="text-base font-bold text-ink">{cat.name}</span>
-                        <span className="ml-3 rounded-full bg-canvas px-2.5 py-1 text-xs font-semibold text-ink-muted">
+                        <span className="ml-3 rounded-full bg-canvas px-2.5 py-1 text-xs font-semibold text-ink-muted tabular-nums">
                           {cat.decoration_count ?? 0}{' '}
                           {(cat.decoration_count ?? 0) === 1 ? 'tema' : 'temas'}
                         </span>
@@ -197,15 +230,10 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
                         </button>
                         <button
                           type="button"
-                          disabled={deletingId === cat.id}
-                          onClick={() => handleDelete(cat)}
-                          className="flex min-h-[48px] items-center gap-1.5 rounded-xl border border-brand/30 bg-brand-soft px-3.5 text-sm font-bold text-brand hover:bg-brand hover:text-white disabled:opacity-60"
+                          onClick={() => setDeleteTarget(cat)}
+                          className="flex min-h-[48px] items-center gap-1.5 rounded-xl border border-brand/30 bg-brand-soft px-3.5 text-sm font-bold text-brand hover:bg-brand hover:text-white"
                         >
-                          {deletingId === cat.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          )}
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                           Excluir
                         </button>
                       </div>
@@ -217,6 +245,20 @@ export function CategoriesManager({ categories, onRefresh }: CategoriesManagerPr
           </ul>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Excluir categoria?"
+        description={
+          deleteTarget
+            ? `Deseja excluir a categoria "${deleteTarget.name}"? As decorações vinculadas ficarão sem categoria.`
+            : ''
+        }
+        confirmLabel="Excluir"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

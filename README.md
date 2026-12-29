@@ -38,7 +38,8 @@ CORS_ORIGIN=http://localhost:5173
 NODE_ENV=development
 ```
 
-- Se você usar um PostgreSQL próprio (local ou em nuvem), basta ajustar a string `DATABASE_URL` no `.env`.
+- Você pode usar `DATABASE_URL` **ou** variáveis separadas (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` e `DB_SSL=true|false`). Se `DATABASE_URL` estiver preenchida, ela tem prioridade.
+- Para acesso via rede Wi-Fi (tablet/celular), inclua o endereço `http://<IP_DO_PC>:5173` em `CORS_ORIGIN` (separado por vírgula).
 
 ---
 
@@ -83,7 +84,7 @@ Isso inicia simultaneamente:
 
 - **`/` (PWA do Totem):** Aplicativo web progressivo instalável (manifest, ícones e service worker em `client/public/`). Navegação offline segura para assets, enquanto consultas `/api/*` buscam sempre dados ao vivo no PostgreSQL.
 - **`/login`:** Tela dedicada de autenticação do administrador.
-- **`/admin`:** Painel administrativo protegido (também acessível pelo ícone de cadeado no canto inferior direito do totem).
+- **`/admin`:** Painel administrativo protegido (acessado diretamente pelas rotas `/login` ou `/admin`, sem botão visível na tela do cliente `/`).
 
 ### Credenciais padrão do *seed*
 - **E-mail:** `admin@festou.com.br`

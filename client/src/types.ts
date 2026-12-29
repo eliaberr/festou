@@ -7,10 +7,12 @@ export interface Category {
 
 export interface Decoration {
   id: number;
+  code: string | null;
   name: string;
   description: string;
   price: number;
   image_url: string;
+  original_image_url?: string | null;
   category_id: number | null;
   category_name: string | null;
   rent_rank: number | null;
@@ -49,6 +51,7 @@ export interface AdminAuthResponse {
 }
 
 export interface DecorationPayload {
+  code?: string | null;
   name: string;
   description: string;
   price: number;

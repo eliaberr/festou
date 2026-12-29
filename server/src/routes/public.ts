@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { pool } from '../db/pool.js';
+import { env } from '../config/env.js';
 import { asyncHandler, AppError } from '../middleware/errorHandler.js';
 import {
   createReservationSchema,
@@ -9,6 +11,25 @@ import { interleaveDecorations } from '../services/rankInterleave.js';
 
 export const publicRouter = Router();
 
+const reservationRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.NODE_ENV === 'test',
+  message: {
+    error: {
+      code: 'TOO_MANY_REQUESTS',
+      message:
+        'Muitas tentativas de reserva em sequência. Aguarde alguns minutos e tente novamente.',
+    },
+  },
+});
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 interface CategoryRow {
   id: number;
   name: string;
@@ -17,6 +38,7 @@ interface CategoryRow {
 
 interface DecorationRow {
   id: number;
+  code: string | null;
   name: string;
   description: string;
   price: number;
@@ -66,8 +88,10 @@ publicRouter.get(
     const conditions: string[] = ['d.is_active = TRUE'];
 
     if (parsed.search && parsed.search.length > 0) {
-      params.push(`%${parsed.search}%`);
-      conditions.push(`d.name ILIKE $${params.length}`);
+      params.push(`%${escapeLikePattern(parsed.search)}%`);
+      conditions.push(
+        `(d.name ILIKE $${params.length} ESCAPE '\\' OR COALESCE(d.code, '') ILIKE $${params.length} ESCAPE '\\' OR ('COD ' || COALESCE(d.code, '')) ILIKE $${params.length} ESCAPE '\\')`
+      );
     }
 
     if (parsed.letter && parsed.letter.length === 1) {
@@ -83,6 +107,7 @@ publicRouter.get(
     const sql = `
       SELECT
         d.id,
+        d.code,
         d.name,
         d.description,
         d.price,
@@ -118,8 +143,17 @@ publicRouter.get(
 
 publicRouter.post(
   '/reservations',
+  reservationRateLimiter,
   asyncHandler(async (req, res) => {
     const payload = createReservationSchema.parse(req.body);
+
+    if (payload.event_date < getTodayLocalDateString()) {
+      throw new AppError(
+        422,
+        'PAST_DATE_NOT_ALLOWED',
+        'Não é possível reservar para uma data anterior a hoje.'
+      );
+    }
 
     const decorationCheck = await pool.query<{ id: number; name: string; is_active: boolean }>(
       'SELECT id, name, is_active FROM decorations WHERE id = $1 LIMIT 1',

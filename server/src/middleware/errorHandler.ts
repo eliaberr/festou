@@ -51,10 +51,12 @@ export function errorHandler(
   const pgErr = err as PgError;
   if (pgErr && typeof pgErr.code === 'string') {
     if (pgErr.code === '23505') {
-      const message =
-        pgErr.constraint === 'uq_reservations_decoration_date'
-          ? 'Esta decoração já está reservada para a data selecionada.'
-          : 'Já existe um registro com esses dados.';
+      let message = 'Já existe um registro com esses dados.';
+      if (pgErr.constraint === 'uq_reservations_decoration_date') {
+        message = 'Esta decoração já está reservada para a data selecionada.';
+      } else if (pgErr.constraint === 'idx_decorations_code_unique') {
+        message = 'Já existe uma decoração cadastrada com este código.';
+      }
       res.status(409).json({
         error: { code: 'CONFLICT', message },
       });

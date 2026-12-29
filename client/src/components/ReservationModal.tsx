@@ -4,11 +4,13 @@ import {
   CalendarCheck2,
   CheckCircle2,
   Flame,
+  ImageOff,
   Loader2,
+  Ticket,
   Trophy,
   X,
 } from 'lucide-react';
-import type { Decoration } from '../types';
+import type { Decoration, Reservation } from '../types';
 import { ApiError, createReservation } from '../lib/api';
 import { formatCurrencyBRL, formatDateBR } from '../lib/format';
 
@@ -16,7 +18,7 @@ interface ReservationModalProps {
   decoration: Decoration;
   eventDate: string;
   onClose: () => void;
-  onReserved: (decorationName: string, eventDate: string) => void;
+  onReserved: (reservation: Reservation, decorationName: string) => void;
 }
 
 export function ReservationModal({
@@ -28,17 +30,22 @@ export function ReservationModal({
   const [customerName, setCustomerName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmedReservation, setConfirmedReservation] = useState<Reservation | null>(null);
+  const [imageError, setImageError] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [decoration.image_url]);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !submitting) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, submitting]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,13 +58,13 @@ export function ReservationModal({
     setSubmitting(true);
     setError(null);
     try {
-      await createReservation({
+      const created = await createReservation({
         decoration_id: decoration.id,
         event_date: eventDate,
         customer_name: trimmed,
       });
-      setConfirmed(true);
-      onReserved(decoration.name, eventDate);
+      setConfirmedReservation(created);
+      onReserved(created, decoration.name);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -81,12 +88,20 @@ export function ReservationModal({
     >
       <div className="kiosk-scroll max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-surface shadow-2xl">
         {/* Hero image header */}
-        <div className="relative aspect-[16/9] w-full overflow-hidden bg-stone-200">
-          <img
-            src={decoration.image_url}
-            alt={decoration.name}
-            className="h-full w-full object-cover"
-          />
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-stone-200">
+          {imageError ? (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-ink-muted">
+              <ImageOff className="h-10 w-10" aria-hidden="true" />
+              <span className="text-sm font-medium">Imagem indisponível</span>
+            </div>
+          ) : (
+            <img
+              src={decoration.image_url}
+              alt={decoration.name}
+              onError={() => setImageError(true)}
+              className="h-full w-full object-cover"
+            />
+          )}
           <button
             ref={closeButtonRef}
             type="button"
@@ -97,7 +112,7 @@ export function ReservationModal({
             <X className="h-6 w-6" aria-hidden="true" />
           </button>
 
-          <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">
+          <div className="pointer-events-none absolute top-3 left-3 right-16 flex flex-wrap gap-2">
             {decoration.category_name && (
               <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-ink shadow-sm">
                 {decoration.category_name}
@@ -116,10 +131,18 @@ export function ReservationModal({
               </span>
             )}
           </div>
+
+          {decoration.code && !decoration.image_url.startsWith('/api/uploads/stamped/') && (
+            <div className="pointer-events-none absolute bottom-3 left-3">
+              <span className="inline-flex items-center rounded-lg bg-ink/85 px-2.5 py-1 text-xs font-extrabold tracking-wide text-white shadow-sm backdrop-blur-sm tabular-nums">
+                COD {decoration.code}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="p-6">
-          {confirmed ? (
+          {confirmedReservation ? (
             <div className="py-4 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-bg text-teal-accent">
                 <CheckCircle2 className="h-10 w-10" aria-hidden="true" />
@@ -127,13 +150,17 @@ export function ReservationModal({
               <h2 className="mt-4 text-2xl font-extrabold text-ink">
                 Reserva Confirmada!
               </h2>
-              <p className="mt-2 text-base text-ink-muted">
+              <div className="mt-4 inline-flex items-center gap-2 rounded-xl border-2 border-brand/30 bg-brand-soft px-5 py-2.5 text-lg font-extrabold text-brand tabular-nums">
+                <Ticket className="h-5 w-5" aria-hidden="true" />
+                <span>Código da Reserva: #{confirmedReservation.id}</span>
+              </div>
+              <p className="mt-3 text-base text-ink-muted">
                 O kit <strong className="text-ink">{decoration.name}</strong> foi reservado
-                para <strong className="text-ink">{customerName.trim()}</strong> no dia{' '}
-                <strong className="text-ink">{formatDateBR(eventDate)}</strong>.
+                para <strong className="text-ink">{confirmedReservation.customer_name}</strong> no
+                dia <strong className="text-ink">{formatDateBR(confirmedReservation.event_date)}</strong>.
               </p>
               <p className="mt-2 text-sm text-ink-muted">
-                A data já está bloqueada automaticamente na vitrine do totem.
+                Apresente este código no balcão da loja Festou. A data já está bloqueada automaticamente na vitrine do totem.
               </p>
               <button
                 type="button"
@@ -153,16 +180,23 @@ export function ReservationModal({
                   >
                     {decoration.name}
                   </h2>
-                  <div className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-teal-bg px-3 py-1 text-sm font-bold text-teal-ink">
-                    <CalendarCheck2 className="h-4 w-4" aria-hidden="true" />
-                    Disponível para {formatDateBR(eventDate)}
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5 rounded-lg bg-teal-bg px-3 py-1 text-sm font-bold text-teal-ink">
+                      <CalendarCheck2 className="h-4 w-4" aria-hidden="true" />
+                      Disponível para {formatDateBR(eventDate)}
+                    </div>
+                    {decoration.code && (
+                      <span className="inline-flex items-center rounded-lg bg-ink px-3 py-1 text-sm font-extrabold text-white tabular-nums">
+                        COD {decoration.code}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="text-right">
                   <span className="block text-xs font-semibold uppercase text-ink-muted">
                     Valor do kit
                   </span>
-                  <span className="text-3xl font-extrabold text-brand">
+                  <span className="text-3xl font-extrabold text-brand tabular-nums">
                     {formatCurrencyBRL(decoration.price)}
                   </span>
                 </div>

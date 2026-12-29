@@ -1,4 +1,4 @@
-const CACHE_NAME = 'festou-pwa-v1';
+const CACHE_NAME = 'festou-pwa-v2';
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
   // Nunca armazena respostas da API em cache (dados sempre em tempo real do PostgreSQL)
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navegação: network-first com fallback para cache offline da rota raiz
+  // Navegação: network-first; fallback offline apenas para a rota raiz '/'
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -50,7 +50,19 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/'))
+        .catch(async () => {
+          if (url.pathname === '/') {
+            const cachedRoot = await caches.match('/');
+            if (cachedRoot) return cachedRoot;
+          }
+          return new Response(
+            '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sem conexão — Festou</title><style>body{font-family:system-ui,sans-serif;background:#faf8f5;color:#1a1a2e;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:420px;background:#fff;border:1px solid #e8e2d9;border-radius:16px;padding:32px}h1{color:#e63946;margin:0 0 12px}p{color:#52525b;margin:0}</style></head><body><main><h1>Sem conexão</h1><p>Verifique a rede do totem e tente novamente.</p></main></body></html>',
+            {
+              status: 503,
+              headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            }
+          );
+        })
     );
     return;
   }

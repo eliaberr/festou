@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   CalendarDays,
@@ -10,7 +9,7 @@ import {
   SearchX,
   X,
 } from 'lucide-react';
-import type { Category, Decoration } from '../types';
+import type { Category, Decoration, Reservation } from '../types';
 import { ApiError, fetchCategories, fetchDecorations } from '../lib/api';
 import { formatDateBR, getLocalDateString } from '../lib/format';
 import { DecorationCard } from '../components/DecorationCard';
@@ -23,8 +22,6 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function KioskPage() {
-  const navigate = useNavigate();
-
   // Filtros e data do evento (nunca salvos em localStorage)
   const [eventDate, setEventDate] = useState<string>(() => getLocalDateString(0));
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -148,6 +145,14 @@ export function KioskPage() {
     [decorations]
   );
 
+  const selectedCategoryName = useMemo(
+    () =>
+      selectedCategoryId !== null
+        ? categories.find((cat) => cat.id === selectedCategoryId)?.name ?? null
+        : null,
+    [categories, selectedCategoryId]
+  );
+
   function handleClearFilters() {
     setSearchQuery('');
     setDebouncedSearch('');
@@ -155,10 +160,10 @@ export function KioskPage() {
     setSelectedCategoryId(null);
   }
 
-  function handleReserved(decorationName: string, reservedDate: string) {
+  function handleReserved(reservation: Reservation, decorationName: string) {
     setRefreshTick((t) => t + 1);
     setToastMessage(
-      `"${decorationName}" reservado com sucesso para ${formatDateBR(reservedDate)}!`
+      `Reserva #${reservation.id} confirmada: "${decorationName}" para ${formatDateBR(reservation.event_date)}!`
     );
   }
 
@@ -185,7 +190,7 @@ export function KioskPage() {
                 Festou <span className="text-brand">Totem</span>
               </h1>
               <p className="text-xs font-medium text-ink-muted sm:text-sm">
-                Escolha o tema ideal para a sua festa
+                Mais alugados e em alta para a sua festa
               </p>
             </div>
           </div>
@@ -195,17 +200,17 @@ export function KioskPage() {
               <button
                 type="button"
                 onClick={handleInstallPwa}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-brand px-4 py-1.5 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-brand-hover"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-brand px-4 py-1.5 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-brand-hover"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>Instalar App</span>
               </button>
             )}
-            <div className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-border-soft bg-canvas px-4 py-1.5 text-sm font-bold text-ink">
+            <div className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-border-soft bg-canvas px-4 py-1.5 text-sm font-bold text-ink tabular-nums">
               <CalendarDays className="h-4 w-4 text-brand" aria-hidden="true" />
               <span>{formatDateBR(eventDate)}</span>
             </div>
-            <div className="inline-flex min-h-[44px] items-center rounded-full bg-teal-bg px-4 py-1.5 text-sm font-extrabold text-teal-ink">
+            <div className="inline-flex min-h-[48px] items-center rounded-full bg-teal-bg px-4 py-1.5 text-sm font-extrabold text-teal-ink tabular-nums">
               {availableCount} de {decorations.length} disponíveis
             </div>
           </div>
@@ -221,6 +226,53 @@ export function KioskPage() {
         </header>
 
         <div className="kiosk-scroll flex-1 overflow-y-auto p-5 sm:p-6">
+          {activeFilterCount > 0 && (
+            <div
+              aria-label="Filtros ativos"
+              className="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-border-soft bg-surface px-4 py-2.5 shadow-xs"
+            >
+              <span className="mr-1 text-xs font-extrabold uppercase tracking-wide text-ink-muted">
+                Filtros ativos:
+              </span>
+              {searchQuery.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setDebouncedSearch('');
+                  }}
+                  aria-label={`Remover filtro de busca ${searchQuery.trim()}`}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-brand/30 bg-brand-soft px-4 text-sm font-bold text-brand transition-colors hover:bg-brand hover:text-white"
+                >
+                  <span>Busca: &ldquo;{searchQuery.trim()}&rdquo;</span>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+              {selectedCategoryName && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryId(null)}
+                  aria-label={`Remover filtro de categoria ${selectedCategoryName}`}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-ink px-4 text-sm font-bold text-white transition-colors hover:bg-ink/85"
+                >
+                  <span>{selectedCategoryName}</span>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+              {selectedLetter && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedLetter(null)}
+                  aria-label={`Remover filtro de letra ${selectedLetter}`}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-white transition-colors hover:bg-brand-hover"
+                >
+                  <span>Letra: {selectedLetter}</span>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+
           {decorationsLoading ? (
             <div
               aria-busy="true"
@@ -321,23 +373,22 @@ export function KioskPage() {
         categoriesLoading={categoriesLoading}
         onClearFilters={handleClearFilters}
         activeFilterCount={activeFilterCount}
-        onOpenAdmin={() => navigate('/admin')}
       />
 
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-5 left-5 z-40 flex max-w-md items-center gap-3 rounded-xl bg-ink px-4 py-3.5 text-sm font-bold text-white shadow-xl"
+          className="fixed bottom-5 left-5 z-40 flex max-w-md items-center gap-3 rounded-xl bg-ink py-2 pr-2 pl-4 text-sm font-bold text-white shadow-xl"
         >
           <CheckCircle2 className="h-5 w-5 shrink-0 text-teal-400" aria-hidden="true" />
-          <span>{toastMessage}</span>
+          <span className="py-1">{toastMessage}</span>
           <button
             type="button"
             onClick={() => setToastMessage(null)}
             aria-label="Fechar aviso"
-            className="ml-auto rounded-lg p-1 text-white/70 hover:bg-white/10 hover:text-white"
+            className="ml-auto flex min-h-[48px] min-w-[48px] items-center justify-center rounded-lg text-white/75 hover:bg-white/10 hover:text-white"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
       )}
